@@ -1,9 +1,12 @@
-"""Profile leakage forensic test (mention-rate test).
-Usage: python profile_leakage_forensic.py <dir with *_mat.pkl, usr_prf.pkl> <dir with amazon_book_titles.json>
-H_leak: if val/test items were in the profile prompt, the LLM mentions them at ~ the same rate as train items.
+"""Kiểm tra user profile có dùng lịch sử validation/test không (mention-rate test).
+
+Mục đích: so tỷ lệ profile nhắc tên sách train với sách validation/test; nếu validation/test có trong prompt thì hai tỷ lệ phải gần bằng nhau.
+Kết quả: in ra số cặp, số lượt nhắc tên và tỷ lệ của từng tập cùng nhóm đối chứng, và giải thích từng lượt trùng.
+Dùng để: mục Semantic Profile Provenance Audit trong báo cáo.
+
+Chạy: python profile_leakage_forensic.py <thư mục có *_mat.pkl, usr_prf.pkl> <thư mục có amazon_book_titles.json>
 """
 import pickle, re, random, numpy as np, scipy.sparse as sp, json, sys
-# Restricted unpickler: only numpy/scipy/builtins classes may be constructed.
 class R(pickle.Unpickler):
     def find_class(self, m, n):
         if m.split('.')[0] in ('numpy','scipy','builtins','collections','_codecs','copyreg'): return super().find_class(m,n)
@@ -43,7 +46,6 @@ for name,mat in (('train',trn),('val',val),('test',tst)):
                 ctrl_n+=1; ctrl_h+=ment(u,j)
     res[name]=dict(pairs=n,mentions=h,rate=h/n,ctrl_pairs=ctrl_n,ctrl_mentions=ctrl_h,ctrl_rate=ctrl_h/ctrl_n)
 for k,v in res.items(): print(k, {a:(round(b,6) if isinstance(b,float) else b) for a,b in v.items()})
-# series explanation: held-out alias contained in a TRAIN item title of same user, or a train item alias also mentioned & shares a 2+word alias
 def series(u,i):
     tr=trn[u].indices
     for a in AL[i]:

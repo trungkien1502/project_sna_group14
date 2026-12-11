@@ -1,14 +1,10 @@
-"""Popularity-group analysis (instructor comment: which popularity levels are recommended more, which are recommended correctly).
+"""Chia sách thành 5 nhóm độ phổ biến và đo kết quả gợi ý theo từng nhóm.
 
-Items are sorted by train degree (desc, tie-break by item ID) and cut into 5 equal-size groups G1..G5.
-G1 = top 20% = the E2 Head set; G2..G5 split the E2 Tail set.
-Per group, at K (default 20), from existing Top-K exports (no retraining):
-  ExposureShare  share of all Top-K slots that fall in the group
-  TestShare      share of test interactions in the group (reference: what a perfect recommender would expose)
-  Precision      hits in group / Top-K slots in group  ("when the model recommends this group, how often is it right")
-  Recall         conditional macro recall: mean over users with >=1 test item in the group of hits_in_group / test_items_in_group
-                 (same definition as E2 Head/Tail Recall)
-Usage: python popularity_groups.py <raw dir with trn_mat.pkl, tst_mat.pkl> <experiments dir> <out csv> [K]
+Mục đích: sắp sách theo số tương tác train (giảm dần, hòa thì theo item ID), chia 5 nhóm bằng nhau G1–G5; G1 trùng nhóm Head của E2.
+Kết quả: file CSV gồm tỷ lệ được gợi ý, tỷ lệ test, Precision, Recall và độ phủ của từng nhóm.
+Dùng để: mục Popularity Group Analysis trong báo cáo.
+
+Chạy: python popularity_groups.py <thư mục có trn_mat.pkl, tst_mat.pkl> <thư mục experiments> <file csv đầu ra> [K]
 """
 import sys, pickle, glob, os
 import numpy as np

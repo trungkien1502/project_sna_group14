@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
-"""Export top-K recommendations using the exact RLMRec test protocol.
+"""Xuất Top-K từ checkpoint RLMRec theo đúng cách đánh giá test của RLMRec.
 
-Run from Colab (after mounting Drive and cloning the original RLMRec repo):
-  python src/inference/export_topk.py \
-    --repo /content/RLMRec \
-    --root /content/drive/MyDrive/Data_SNA_Group14 \
-    --model lightgcn --seed 2023 --k 20
+Mục đích: tạo danh sách Top-K cho từng model và seed, chỉ loại sách user đã có trong train.
+Kết quả: topk_test.npz, export_meta.json, export_verification.json.
+Dùng để: đầu vào cho E2, E3, E4 và các phân tích popularity.
 
-The script works with the original HKUDS/RLMRec commit
-22413752246de3dee8ab0d509f7f7a8889080f95.
-
-Important: Top-K only considers users who have at least one test interaction,
-excludes training interactions, and does NOT exclude validation interactions,
-matching the original test pipeline. Do not use test labels to generate ranks.
+Chạy:
+  python src/inference/export_topk.py --repo /content/RLMRec \
+    --root /content/drive/MyDrive/Data_SNA_Group14 --model lightgcn --seed 2023 --k 20
 """
 
 from __future__ import annotations
@@ -127,8 +122,6 @@ def main():
     if commit != PINNED_COMMIT and not args.skip_commit_check:
         raise RuntimeError(f"RLMRec HEAD {commit} != pinned {PINNED_COMMIT}")
 
-    # The RLMRec configurator loads its YAML and embedding data using CWD,
-    # and parses --model/--dataset/--device/--seed from sys.argv at import time.
     os.chdir(repo)
     sys.path.insert(0, str(repo / "encoder"))
     sys.argv = [
@@ -149,7 +142,6 @@ def main():
     handler.load_data()
     test_loader = handler.test_dataloader
     model = build_model(handler).to(configs["device"])
-    # Prefer weights_only=True; original Trainer saves model.state_dict().
     weights = torch.load(ckpt, map_location=configs["device"], weights_only=True)
     model.load_state_dict(weights, strict=True)
     model.eval()
@@ -174,8 +166,6 @@ def main():
     seen_user_ids = set()
     n_users = len(test_loader.dataset.test_users)
 
-    # Mirror RLMRec Metric.eval(): iterate test_loader, use model.full_predict
-    # to mask train, and call torch.topk over all item scores.
     with torch.no_grad():
         for batch in test_loader:
             if not isinstance(batch, (list, tuple)):
@@ -189,13 +179,10 @@ def main():
 
             batch_data = [x.long().to(configs["device"]) for x in batch]
             predictions = model.full_predict(batch_data)
-            # Repo Metric._mask_history_pos is a no-op for AllRankTstData,
-            # whose only mask is the train mask passed to full_predict.
             best_scores, best_items = torch.topk(predictions, k=args.k, dim=1)
             best_items_cpu = best_items.cpu().numpy().astype(np.int32)
             best_scores_cpu = best_scores.cpu().numpy().astype(np.float32)
 
-            # Strong guard against inadvertently recommending train items.
             train_mask = batch[1].cpu().numpy()
             if np.any(np.take_along_axis(train_mask, best_items_cpu, axis=1) != 0):
                 raise AssertionError("Train-masked item appeared in Top-K")
@@ -219,11 +206,9 @@ def main():
     assert users_np.min() >= 0 and users_np.max() < user_num
     assert items_np.min() >= 0 and items_np.max() < item_num
 
-    # Reproduce official metrics from exactly the exported rankings.
     actual_metrics = get_test_metrics(metric, items_batches, ground_truth_batches, n_users)
     comparison = check_against_e1(actual_metrics, e1_metrics)
 
-    # Only write files after verification passes to avoid false-looking artifacts.
     export_dir.mkdir(parents=True, exist_ok=True)
     if any(path.exists() for path in (topk_file, meta_file, verification_file)):
         raise FileExistsError(
